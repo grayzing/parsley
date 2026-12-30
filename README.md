@@ -48,4 +48,4 @@ After changing a file in `upstream/`, run `scripts/save-patches.sh`.
 
 ## Licence
 
-Molly and Signal are licensed under the GNU AGPL v3, and so is everything here. If you give the app to someone, you must also give them this source. The Inter font is under the SIL Open Font License (`overlay/feature/sidephone/INTER-LICENSE.txt`).
+Molly and Signal are licensed under the GNU AGPL v3, and so is everything here (see [LICENSE](LICENSE)). If you give the app to someone, you must also give them this source. The Inter font is under the SIL Open Font License (`overlay/feature/sidephone/INTER-LICENSE.txt`).
