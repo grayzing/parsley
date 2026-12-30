@@ -1,0 +1,6 @@
+{
+  // upstream/ is a very large Android project. Importing it uses about 2 GB of memory.
+  "java.import.gradle.enabled": false,
+  "java.autobuild.enabled": false,
+  "files.watcherExclude": { "**/upstream/**": true }
+}

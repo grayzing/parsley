@@ -1,0 +1,10 @@
+upstream/
+build/
+.gradle/
+local.properties
+*.apk
+*.jks
+*.keystore
+password.txt
+.toolchain/
+dist/
