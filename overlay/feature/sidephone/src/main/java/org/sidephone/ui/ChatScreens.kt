@@ -235,8 +235,11 @@ fun ConversationScreen(
       newBelow = true
     }
   }
-  LaunchedEffect(index, list.size) {
-    if (list.isNotEmpty()) {
+  LaunchedEffect(index, list.size, list.firstOrNull()?.id) {
+    if (list.isNotEmpty() && index == 0) {
+      // The list holds on to what it was showing, so a new message would otherwise land out of sight below.
+      state.scrollToItem(0)
+    } else if (list.isNotEmpty()) {
       val shown = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
       val whole = shown != null && shown.offset >= 0 && shown.offset + shown.size <= state.layoutInfo.viewportEndOffset
       if (!whole) state.scrollToItem(index)

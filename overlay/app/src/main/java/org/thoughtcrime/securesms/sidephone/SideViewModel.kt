@@ -94,10 +94,17 @@ class SideViewModel(app: Application) : AndroidViewModel(app) {
 
   private var resumed = false
   private val listObserver = DatabaseObserver.Observer { reloadChats() }
-  private val chatObserver = DatabaseObserver.Observer { reloadMessages() }
+  private val chatObserver = DatabaseObserver.Observer { viewModelScope.launch { reloadMessages() } }
+  /** A message sent from this phone is only announced here, not to [chatObserver]. */
+  private val insertObserver = DatabaseObserver.MessageObserver { viewModelScope.launch { reloadMessages() } }
+  /** Sent, delivered, read, reactions and edits. It hears about every chat, so others are skipped. */
+  private val updateObserver = DatabaseObserver.MessageObserver { id ->
+    viewModelScope.launch { if (messageJob?.isActive == true || messages.orEmpty().any { it.id == id.id }) reloadMessages() }
+  }
   private var draftJob: Job? = null
   private var listJob: Job? = null
   private var messageJob: Job? = null
+  private var reloadAgain = false
 
   init {
     AppDependencies.databaseObserver.registerConversationListObserver(listObserver)
@@ -110,7 +117,7 @@ class SideViewModel(app: Application) : AndroidViewModel(app) {
 
   override fun onCleared() {
     AppDependencies.databaseObserver.unregisterObserver(listObserver)
-    AppDependencies.databaseObserver.unregisterObserver(chatObserver)
+    stopWatchingChat()
     stopPlaying()
     if (recording != null) recorder.discardRecording()
   }
@@ -209,6 +216,8 @@ class SideViewModel(app: Application) : AndroidViewModel(app) {
       selected = null
       limit = PAGE
       AppDependencies.databaseObserver.registerConversationObserver(threadId, chatObserver)
+      AppDependencies.databaseObserver.registerMessageInsertObserver(threadId, insertObserver)
+      AppDependencies.databaseObserver.registerMessageUpdateObserver(updateObserver)
       val draft = withContext(Dispatchers.IO) { repo.draft(threadId) }
       text = TextFieldValue(draft, TextRange(draft.length))
       reloadMessages()
@@ -219,7 +228,7 @@ class SideViewModel(app: Application) : AndroidViewModel(app) {
   private fun closeChat() {
     saveDraftNow()
     stopPlaying()
-    AppDependencies.databaseObserver.unregisterObserver(chatObserver)
+    stopWatchingChat()
     AppDependencies.messageNotifier.clearVisibleThread()
     chat = null
     messages = null
@@ -229,17 +238,27 @@ class SideViewModel(app: Application) : AndroidViewModel(app) {
     dropPhoto()
   }
 
+  private fun stopWatchingChat() {
+    AppDependencies.databaseObserver.unregisterObserver(chatObserver)
+    AppDependencies.databaseObserver.unregisterObserver(insertObserver)
+    AppDependencies.databaseObserver.unregisterObserver(updateObserver)
+  }
+
+  /** Call on the main thread. A change that arrives while loading causes one more load, so none is missed. */
   private fun reloadMessages() {
-    val open = chat ?: return
-    messageJob?.cancel()
+    if (messageJob?.isActive == true) { reloadAgain = true; return }
     messageJob = viewModelScope.launch {
-      val (info, list) = withContext(Dispatchers.IO) { repo.info(open.threadId) to repo.messages(open.threadId, limit) }
-      if (chat?.threadId != open.threadId) return@launch
-      if (info != null) chat = info
-      val first = messages == null
-      messages = list
-      if (first) selected = firstUnread(open.threadId, list)
-      if (resumed) withContext(Dispatchers.IO) { repo.markRead(open.threadId) }
+      do {
+        reloadAgain = false
+        val open = chat ?: return@launch
+        val (info, list) = withContext(Dispatchers.IO) { repo.info(open.threadId) to repo.messages(open.threadId, limit) }
+        if (chat?.threadId != open.threadId) { reloadAgain = true; continue }
+        if (info != null) chat = info
+        val first = messages == null
+        messages = list
+        if (first) selected = firstUnread(open.threadId, list)
+        if (resumed) withContext(Dispatchers.IO) { repo.markRead(open.threadId) }
+      } while (reloadAgain)
     }
   }
 

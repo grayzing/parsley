@@ -1,5 +1,7 @@
 package org.sidephone.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import android.graphics.Bitmap
 import android.view.KeyEvent
@@ -189,5 +191,19 @@ class ScreensTest {
     rule.onNodeWithContentDescription("Back, key star").assertExists()
     down(KeyEvent.KEYCODE_STAR)
     assertEquals(1, left)
+  }
+
+  @Test fun `a message just sent is in view`() {
+    fun m(id: Long) = ChatMessage(id, true, "Message $id", "9:00", "Today")
+    var list by mutableStateOf((30L downTo 1L).map(::m))
+    var sel by mutableStateOf<Long?>(null)
+    shown = "k" to { ConversationScreen("Maya", 1, list, sel, { sel = it }, {}, {}, {}, {}, {}) }
+    start()
+    for (id in 31L..33L) {
+      list = (listOf(m(id)) + list).take(30)
+      rule.waitForIdle()
+      rule.onNodeWithText("Message $id").assertIsDisplayed()
+      assertEquals(id, sel)
+    }
   }
 }
